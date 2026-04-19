@@ -1,0 +1,56 @@
+//@version=5
+// ──────────────────────────────────────────────────────────────────────────────
+// TradingView → Claude AI Alert Sender
+//
+// HOW TO USE
+// 1. Copy this script into the Pine Script editor on TradingView.
+// 2. Add your indicators (RSI, MACD, etc.) or use the built-in ones below.
+// 3. Set up a TradingView Alert on the signal you want:
+//    • Condition  : choose one of the plotted signals
+//    • Webhook URL: https://YOUR_SERVER/webhook
+//    • Message    : leave blank — the JSON below is generated automatically
+//      (paste the JSON from the "Alert Message" section into the message box)
+// 4. In the alert dialog → Notifications → Webhook URL → enable webhook.
+// ──────────────────────────────────────────────────────────────────────────────
+
+indicator("Claude AI Alert Sender", overlay=true)
+
+// ── Inputs ────────────────────────────────────────────────────────────────────
+rsiLen    = input.int(14,  "RSI Length")
+macdFast  = input.int(12,  "MACD Fast")
+macdSlow  = input.int(26,  "MACD Slow")
+macdSig   = input.int(9,   "MACD Signal")
+
+// ── Calculations ──────────────────────────────────────────────────────────────
+rsiVal          = ta.rsi(close, rsiLen)
+[macdLine, signalLine, _] = ta.macd(close, macdFast, macdSlow, macdSig)
+
+// ── Signal logic ──────────────────────────────────────────────────────────────
+buySignal  = ta.crossover(rsiVal, 30)  and macdLine > signalLine
+sellSignal = ta.crossunder(rsiVal, 70) and macdLine < signalLine
+
+plotshape(buySignal,  title="BUY",  style=shape.triangleup,   location=location.belowbar, color=color.green, size=size.small)
+plotshape(sellSignal, title="SELL", style=shape.triangledown,  location=location.abovebar, color=color.red,   size=size.small)
+
+// ── Alert conditions ──────────────────────────────────────────────────────────
+// When creating the alert, paste this JSON into the "Message" field.
+// TradingView will substitute {{…}} placeholders at runtime.
+//
+// {
+//   "symbol":    "{{ticker}}",
+//   "interval":  "{{interval}}",
+//   "action":    "BUY",
+//   "price":     {{close}},
+//   "indicator": "RSI+MACD",
+//   "rsi":       {{plot("RSI")}},
+//   "volume":    {{volume}},
+//   "timestamp": "{{time}}"
+// }
+//
+// For SELL alerts use "action": "SELL" in a separate alert.
+
+alertcondition(buySignal,  title="Claude BUY Alert",  message="BUY signal fired")
+alertcondition(sellSignal, title="Claude SELL Alert", message="SELL signal fired")
+
+// ── Visual ────────────────────────────────────────────────────────────────────
+plot(rsiVal, title="RSI", display=display.none)

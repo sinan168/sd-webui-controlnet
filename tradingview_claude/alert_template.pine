@@ -1,56 +1,78 @@
 //@version=5
 // ──────────────────────────────────────────────────────────────────────────────
-// TradingView → Claude AI Alert Sender
+// 90-Day Swing Trading — Daily Setup Generator
+// US Small-Cap Stocks  |  Price $2–$10  |  Capital $500
 //
 // HOW TO USE
-// 1. Copy this script into the Pine Script editor on TradingView.
-// 2. Add your indicators (RSI, MACD, etc.) or use the built-in ones below.
-// 3. Set up a TradingView Alert on the signal you want:
-//    • Condition  : choose one of the plotted signals
-//    • Webhook URL: https://YOUR_SERVER/webhook
-//    • Message    : leave blank — the JSON below is generated automatically
-//      (paste the JSON from the "Alert Message" section into the message box)
-// 4. In the alert dialog → Notifications → Webhook URL → enable webhook.
+// 1. Open any $2–$10 stock chart in TradingView (Daily or 4H timeframe)
+// 2. Add this script as an indicator
+// 3. Each morning — click the alert message box, copy it, paste into Claude
 // ──────────────────────────────────────────────────────────────────────────────
 
-indicator("Claude AI Alert Sender", overlay=true)
-
-// ── Inputs ────────────────────────────────────────────────────────────────────
-rsiLen    = input.int(14,  "RSI Length")
-macdFast  = input.int(12,  "MACD Fast")
-macdSlow  = input.int(26,  "MACD Slow")
-macdSig   = input.int(9,   "MACD Signal")
+indicator("Daily Setup — Claude AI", overlay=true)
 
 // ── Calculations ──────────────────────────────────────────────────────────────
-rsiVal          = ta.rsi(close, rsiLen)
-[macdLine, signalLine, _] = ta.macd(close, macdFast, macdSlow, macdSig)
+rsi       = ta.rsi(close, 14)
+[macd, signal, _] = ta.macd(close, 12, 26, 9)
+ema20     = ta.ema(close, 20)
+ema50     = ta.ema(close, 50)
+atr       = ta.atr(14)
 
-// ── Signal logic ──────────────────────────────────────────────────────────────
-buySignal  = ta.crossover(rsiVal, 30)  and macdLine > signalLine
-sellSignal = ta.crossunder(rsiVal, 70) and macdLine < signalLine
+// Suggested stop based on ATR
+suggested_stop  = close - atr
+suggested_risk  = close - suggested_stop
+suggested_shares = math.floor(10 / suggested_risk)  // $10 max risk
+suggested_cost   = suggested_shares * close
 
-plotshape(buySignal,  title="BUY",  style=shape.triangleup,   location=location.belowbar, color=color.green, size=size.small)
-plotshape(sellSignal, title="SELL", style=shape.triangledown,  location=location.abovebar, color=color.red,   size=size.small)
+// ── Trend context ─────────────────────────────────────────────────────────────
+above_ema20 = close > ema20
+above_ema50 = close > ema50
+trend = above_ema20 and above_ema50 ? "UPTREND" :
+        not above_ema20 and not above_ema50 ? "DOWNTREND" : "MIXED"
+
+// ── Plots ─────────────────────────────────────────────────────────────────────
+plot(ema20, "EMA 20", color.new(color.blue, 0),  1)
+plot(ema50, "EMA 50", color.new(color.orange, 0), 1)
+
+// ── Alert message — copy this into your Claude project chat ──────────────────
+//
+// Paste the block below (between the ===) into TradingView Alert → Message box.
+// TradingView fills in the {{placeholders}} automatically when the alert fires.
+//
+// ===COPY START===
+// DAILY SETUP — {{ticker}} — {{timenow}}
+//
+// Price:     {{close}}
+// High:      {{high}}
+// Low:       {{low}}
+// Volume:    {{volume}}
+// Timeframe: {{interval}}
+//
+// RSI(14):   {{plot("RSI")}}     ← value from indicator
+// Trend:     {{plot("Trend")}}
+// ATR(14):   {{plot("ATR")}}
+//
+// Suggested stop:   {{plot("Stop")}}
+// Suggested shares: {{plot("Shares")}} (based on $10 risk / $500 capital)
+// Estimated cost:   ${{plot("Cost")}}
+//
+// Give me the full swing trade setup for this.
+// ===COPY END===
+
+// Named plots so {{plot("X")}} works in alert messages
+plot(rsi,              title="RSI",    display=display.none)
+plot(atr,              title="ATR",    display=display.none)
+plot(suggested_stop,   title="Stop",   display=display.none)
+plot(suggested_shares, title="Shares", display=display.none)
+plot(suggested_cost,   title="Cost",   display=display.none)
+
+// Trend as a number: 1=UPTREND, -1=DOWNTREND, 0=MIXED
+trend_num = above_ema20 and above_ema50 ? 1 : not above_ema20 and not above_ema50 ? -1 : 0
+plot(trend_num, title="Trend", display=display.none)
 
 // ── Alert conditions ──────────────────────────────────────────────────────────
-// When creating the alert, paste this JSON into the "Message" field.
-// TradingView will substitute {{…}} placeholders at runtime.
-//
-// {
-//   "symbol":    "{{ticker}}",
-//   "interval":  "{{interval}}",
-//   "action":    "BUY",
-//   "price":     {{close}},
-//   "indicator": "RSI+MACD",
-//   "rsi":       {{plot("RSI")}},
-//   "volume":    {{volume}},
-//   "timestamp": "{{time}}"
-// }
-//
-// For SELL alerts use "action": "SELL" in a separate alert.
+bullishSetup = ta.crossover(rsi, 30) or ta.crossover(close, ema20)
+bearishSetup = ta.crossunder(rsi, 70) or ta.crossunder(close, ema20)
 
-alertcondition(buySignal,  title="Claude BUY Alert",  message="BUY signal fired")
-alertcondition(sellSignal, title="Claude SELL Alert", message="SELL signal fired")
-
-// ── Visual ────────────────────────────────────────────────────────────────────
-plot(rsiVal, title="RSI", display=display.none)
+alertcondition(bullishSetup, title="Bullish Setup", message="Bullish setup detected")
+alertcondition(bearishSetup, title="Bearish Setup", message="Bearish setup detected")
